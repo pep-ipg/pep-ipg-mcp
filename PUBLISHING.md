@@ -67,3 +67,28 @@ workflow `Release` به‌صورت خودکار:
 ## بعد از انتشار (اختیاری)
 - ثبت در [MCP Registry](https://github.com/modelcontextprotocol/registry) و فهرست‌هایی مانند mcp.so و Smithery برای دیده شدن
 - در GitHub، بخش About: توضیح کوتاه + topics: `mcp`, `model-context-protocol`, `payment-gateway`, `iran`, `pasargad`
+
+## اگر انتشار npm در Release شکست خورد
+
+**Actions → Release → Run workflow**
+- `mode: check` — بدون انتشار، از npm می‌پرسد این workflow به‌عنوان Trusted Publisher پذیرفته است یا نه، و claimهایی را که GitHub می‌فرستد نشان می‌دهد. خطای `package not found` یعنی Trusted Publisher روی npmjs ثبت نشده یا مقادیرش با claimها نمی‌خواند.
+- `mode: publish` و `tag: v1.3.0` — همان تگ را روی npm منتشر می‌کند (اگر نسخه از قبل نباشد).
+
+راه دستی (روی سیستم خودتان):
+```bash
+npm login          # لینک را در Chrome/Safari باز کنید
+cd /tmp && rm -rf pep-ipg-mcp && git clone --depth 1 --branch vX.Y.Z https://github.com/pep-ipg/pep-ipg-mcp.git && cd pep-ipg-mcp && npm ci && npm publish --access public
+```
+
+## MCP Registry رسمی
+
+بعد از اینکه نسخه روی npm منتشر شد (registry وجود پکیج و `mcpName` را چک می‌کند):
+
+```bash
+brew install mcp-publisher        # یا باینری از github.com/modelcontextprotocol/registry/releases
+mcp-publisher login github        # با حسابی که عضو org «pep-ipg» است
+mcp-publisher publish             # server.json همین ریپو
+```
+
+- `name` در `server.json` و `mcpName` در `package.json` باید یکی باشند (`io.github.pep-ipg/pep-ipg-mcp`)؛ `scripts/check-versions.mjs` این را چک می‌کند.
+- برای هر نسخه جدید، بعد از انتشار npm دوباره `mcp-publisher publish` بزنید.

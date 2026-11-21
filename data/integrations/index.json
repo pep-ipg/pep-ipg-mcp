@@ -1,0 +1,86 @@
+{
+  "node-express": {
+    "title": "Node.js + Express (TypeScript)",
+    "requires": "Node 18+, express",
+    "files": [
+      { "path": "pep.ts", "lang": "typescript", "role": "Dorsa client: token cache, purchase, verify-payment, payment-inquiry, reverse" },
+      { "path": "payment.ts", "lang": "typescript", "role": "Routes, settlement logic, reconciliation job. Implement PaymentStore with your DB and Deliver with your fulfilment" }
+    ],
+    "setup": [
+      "Set PEP_BASE_URL, PEP_USERNAME, PEP_PASSWORD, PEP_TERMINAL and APP_URL.",
+      "Create a payments table with a UNIQUE invoice column and implement PaymentStore (updateIfPending must be an atomic UPDATE ... WHERE status = 'pending').",
+      "app.use(express.urlencoded({ extended: false })); app.use(paymentRouter(store, deliver));",
+      "Run reconcilePending(store, deliver) every 5 minutes (setInterval, node-cron or your job runner).",
+      "Checkout page: <form method=\"post\" action=\"/pay/ORDER_ID\"><button>پرداخت</button></form>"
+    ]
+  },
+  "laravel": {
+    "title": "Laravel 10/11 (PHP 8.1+)",
+    "requires": "PHP 8.1+, Laravel 10+, a cache driver that supports locks (redis, database, file)",
+    "files": [
+      { "path": "config/pep.php", "lang": "php", "role": "Configuration from .env" },
+      { "path": "database/migrations/2026_01_01_000000_create_pep_payments_table.php", "lang": "php", "role": "One row per payment attempt, unique invoice" },
+      { "path": "app/Models/PepPayment.php", "lang": "php", "role": "Model with an atomic pending → final transition" },
+      { "path": "app/Services/PepGateway.php", "lang": "php", "role": "Dorsa client: token cache, purchase, verify-payment, payment-inquiry, reverse" },
+      { "path": "app/Services/PepSettlement.php", "lang": "php", "role": "Settlement logic; put your fulfilment in fulfill()" },
+      { "path": "app/Http/Controllers/PaymentController.php", "lang": "php", "role": "pay (purchase + redirect) and callback (server-side verify)" },
+      { "path": "app/Console/Commands/PepReconcile.php", "lang": "php", "role": "php artisan pep:reconcile — schedule every 5 minutes" },
+      { "path": "routes/web.php", "lang": "php", "role": "Routes and schedule" }
+    ],
+    "setup": [
+      "Add PEP_BASE_URL, PEP_USERNAME, PEP_PASSWORD, PEP_TERMINAL to .env.",
+      "php artisan migrate",
+      "Your Order model needs amount_rial (integer, Rial) and optionally mobile; change PepSettlement::fulfill() to your fulfilment.",
+      "Schedule pep:reconcile every five minutes and run the scheduler (php artisan schedule:work or cron).",
+      "The callback is a GET request, so no CSRF exemption is needed."
+    ]
+  },
+  "django": {
+    "title": "Django 4/5 (Python 3.10+)",
+    "requires": "Python 3.10+, Django 4.2+, requests",
+    "files": [
+      { "path": "pep/models.py", "lang": "python", "role": "One row per payment attempt, unique invoice, atomic transition" },
+      { "path": "pep/client.py", "lang": "python", "role": "Dorsa client: token cache, purchase, verify-payment, payment-inquiry, reverse" },
+      { "path": "pep/settlement.py", "lang": "python", "role": "Settlement logic; put your fulfilment in fulfill()" },
+      { "path": "pep/views.py", "lang": "python", "role": "pay (purchase + redirect) and callback (server-side verify)" },
+      { "path": "pep/urls.py", "lang": "python", "role": "URL patterns" },
+      { "path": "pep/management/commands/pep_reconcile.py", "lang": "python", "role": "python manage.py pep_reconcile — run every 5 minutes" }
+    ],
+    "setup": [
+      "Add \"pep\" to INSTALLED_APPS and PEP_BASE_URL, PEP_USERNAME, PEP_PASSWORD, PEP_TERMINAL to settings (from the environment).",
+      "Create empty pep/__init__.py, pep/management/__init__.py and pep/management/commands/__init__.py.",
+      "python manage.py makemigrations pep && python manage.py migrate",
+      "Point apps.get_model(\"shop\", \"Order\") to your order model (needs amount_rial in Rial) and change settlement.fulfill().",
+      "Run python manage.py pep_reconcile every five minutes (cron or Celery beat)."
+    ]
+  },
+  "go": {
+    "title": "Go (net/http, stdlib only)",
+    "requires": "Go 1.22+ (method and path patterns in ServeMux)",
+    "files": [
+      { "path": "pep/client.go", "lang": "go", "role": "Dorsa client: token cache, purchase, verify-payment, payment-inquiry, reverse" },
+      { "path": "pep/settle.go", "lang": "go", "role": "Settlement logic, Store interface, Reconcile" },
+      { "path": "pep/handlers.go", "lang": "go", "role": "POST /pay/{orderID} and GET /payment/callback" }
+    ],
+    "setup": [
+      "Set PEP_BASE_URL, PEP_USERNAME, PEP_PASSWORD, PEP_TERMINAL.",
+      "Implement pep.Store with your database (TransitionFromPending must be an atomic UPDATE ... WHERE status = 'pending').",
+      "c, _ := pep.NewClientFromEnv(); svc := &pep.Service{PEP: c, Store: store, Deliver: deliver, Log: slog.Default()}; svc.Routes(mux, os.Getenv(\"APP_URL\"))",
+      "Run svc.Reconcile(ctx, 5*time.Minute) on a 5-minute ticker."
+    ]
+  },
+  "woocommerce": {
+    "title": "WordPress / WooCommerce plugin",
+    "requires": "WordPress 6+, WooCommerce 6+, PHP 7.4+",
+    "files": [
+      { "path": "pep-ipg-woocommerce/pep-ipg-woocommerce.php", "lang": "php", "role": "Complete gateway plugin: settings, purchase, callback via wc-api, verify, reconciliation with WP-Cron" }
+    ],
+    "setup": [
+      "Copy the folder to wp-content/plugins/ and activate the plugin.",
+      "WooCommerce → Settings → Payments → درگاه پاسارگاد: enter Base URL, username, password, terminal.",
+      "Register your site domain for the terminal (callback: https://YOUR-SITE/?wc-api=pep_ipg).",
+      "Store currency must be IRR, IRT, IRHR or IRHT; amounts are converted to Rial.",
+      "WP-Cron runs on page visits; on low-traffic shops add a real cron: */5 * * * * wget -q -O - https://YOUR-SITE/wp-cron.php"
+    ]
+  }
+}

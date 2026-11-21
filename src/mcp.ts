@@ -1,22 +1,27 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { formatSearch, getAuthFlow, getDoc, getErrorCode } from "./tools.js";
 import type { Corpus } from "./types.js";
 import { findEndpoint, loadSpec } from "./spec.js";
 import { validatePayload } from "./validate.js";
 import { decide } from "./decision.js";
+import { generateIntegration, STACKS } from "./integration.js";
+import { diagnose, formatDiagnosis } from "./diagnose.js";
+import { errorsMarkdown } from "./resources.js";
 import {
   configure, describeStart, ensureSandbox, injectFault, payTx, resolveTx, statusReport,
 } from "./sandbox/tools.js";
 
-export const VERSION = "1.2.6";
+export const VERSION = "1.3.0";
 
 const INSTRUCTIONS = `This server documents the Pasargad Electronic Payment (PEP) internet payment gateway, Dorsa protocol v28.0 (1405/08/12).
 Auth is JWT Bearer via POST /token/getToken — NOT the legacy RSA/XML signing. Amounts are integer Rials. All services are POST + JSON.
 Flow: getToken → purchase / pre-transaction → redirect user → callback → verify-payment → deliver (or reverse within the window).
 Never trust the callback status alone; decide with verify / payment-inquiry on the server. Never ask users for real card data.
 Use search_docs first, get_doc for full contracts (fields, samples), get_error_code for resultCode / status codes, get_auth_flow for token handling code.
+To implement the gateway in a project, call generate_integration (node-express, laravel, django, go, woocommerce) and adapt its complete code to the codebase instead of writing the flow from scratch.
 Before proposing a request body, check it with validate_request. To decide what a merchant should do with a transaction, use next_action.
+When a merchant reports an error or unexpected behaviour, call diagnose_integration with whatever they have (endpoint, request, response, HTTP status, callback URL, headers, log lines).
 When sandbox_* tools are available: sandbox_start runs a local Dorsa simulator; point the merchant code at its base URL, run the flow, and use sandbox_pay / sandbox_status / sandbox_inject / sandbox_configure to test success, failure, unknown, timeouts, duplicate verify and expired windows before the merchant tests on a real terminal.`;
 
 const text = (t: string, isError = false) => ({ content: [{ type: "text" as const, text: t }], isError });
@@ -146,6 +151,49 @@ export function createMcpServer(corpus: Corpus, options: McpOptions = {}): McpSe
     },
   );
 
+  server.registerTool(
+    "generate_integration",
+    {
+      title: "کد کامل پیاده‌سازی درگاه",
+      description:
+        "Complete, production-oriented integration code for a stack: token cache, purchase, browser redirect with the right Referrer-Policy, server-side verify-payment with amount check, idempotent delivery, reverse on delivery failure, and a reconciliation job with payment-inquiry. Stacks: node-express, laravel, django, go, woocommerce (aliases like php, wordpress, python, golang work). Includes setup steps, sandbox testing and a go-live checklist.",
+      inputSchema: {
+        stack: z.string().min(1).describe("node-express | laravel | django | go | woocommerce (or php, wordpress, python, golang, typescript)"),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    async ({ stack }) => {
+      const r = generateIntegration(stack);
+      return r.ok ? text(r.text) : text(r.text, true);
+    },
+  );
+
+  server.registerTool(
+    "diagnose_integration",
+    {
+      title: "عیب‌یابی پیاده‌سازی",
+      description:
+        "Diagnose a failing or confusing gateway call from whatever the merchant has: endpoint, request body, response body, HTTP status, resultCode, the callback URL they received, request/response headers and log lines. Explains the error code, validates the request, checks Referer/callback-domain/IP/token/urlId/invoice issues, tells resultCode from transaction status, and returns the next action. Remove passwords, tokens and card data before passing data.",
+      inputSchema: {
+        endpoint: z.string().optional().describe("Endpoint id or path, e.g. purchase, verify-payment, payment-inquiry"),
+        request: z.union([z.record(z.string(), z.unknown()), z.string()]).optional().describe("Request body sent (JSON object or string)"),
+        response: z.union([z.record(z.string(), z.unknown()), z.string()]).optional().describe("Response body received"),
+        http_status: z.number().int().optional(),
+        result_code: z.number().int().optional().describe("resultCode, if no response body is available"),
+        callback_url: z.string().optional().describe("Full callback URL the user returned with"),
+        headers: z.record(z.string(), z.string()).optional().describe("Relevant headers, e.g. Referer, Referrer-Policy, Authorization (masked)"),
+        logs: z.string().max(20000).optional().describe("Relevant log lines"),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    async (input) => {
+      const d = diagnose(corpus, spec, input);
+      return structured(formatDiagnosis(d), d);
+    },
+  );
+
+  registerResourcesAndPrompts(server, corpus, spec);
+
   if (options.sandbox) registerSandboxTools(server);
 
   return server;
@@ -264,6 +312,100 @@ function registerSandboxTools(server: McpServer) {
     async () => guard(async () => {
       (await ensureSandbox()).store.reset();
       return text("شبیه‌ساز پاک شد.");
+    }),
+  );
+}
+
+function registerResourcesAndPrompts(server: McpServer, corpus: Corpus, spec: ReturnType<typeof loadSpec>) {
+  const ids = [...corpus.docs.keys()];
+  server.registerResource(
+    "docs",
+    new ResourceTemplate("pep-ipg://docs/{id}", {
+      list: async () => ({
+        resources: [...corpus.docs.values()].map((d) => ({
+          uri: `pep-ipg://docs/${d.id}`, name: d.id, title: d.title, mimeType: "text/markdown",
+        })),
+      }),
+      complete: { id: (value: string) => ids.filter((i) => i.startsWith(value)) },
+    }),
+    { title: "مستندات درگاه پاسارگاد (Dorsa v28)", description: "One Markdown resource per doc: endpoint contracts and guides.", mimeType: "text/markdown" },
+    async (uri, vars) => {
+      const id = String(Array.isArray(vars.id) ? vars.id[0] : vars.id);
+      const body = getDoc(corpus, id);
+      if (!body) throw new Error(`Unknown doc: ${id}`);
+      return { contents: [{ uri: uri.href, mimeType: "text/markdown", text: body }] };
+    },
+  );
+  server.registerResource(
+    "errors",
+    "pep-ipg://errors",
+    { title: "کدهای خطا و وضعیت", description: "All 202 resultCode / status codes with category, retryability and fix.", mimeType: "text/markdown" },
+    async (uri) => ({ contents: [{ uri: uri.href, mimeType: "text/markdown", text: errorsMarkdown(corpus) }] }),
+  );
+  server.registerResource(
+    "endpoints",
+    "pep-ipg://endpoints",
+    { title: "قرارداد سرویس‌ها (JSON)", description: "Machine-readable endpoint contracts: path, auth, fields, sample request/response.", mimeType: "application/json" },
+    async (uri) => ({ contents: [{ uri: uri.href, mimeType: "application/json", text: JSON.stringify(spec, null, 2) }] }),
+  );
+
+  server.registerPrompt(
+    "integrate_gateway",
+    {
+      title: "پیاده‌سازی درگاه پاسارگاد در پروژه",
+      description: "Implement the full Pasargad IPG flow in the current project and test it with the sandbox.",
+      argsSchema: { stack: z.string().optional().describe(`${STACKS.join(" | ")} (or leave empty to detect from the project)`) },
+    },
+    ({ stack }) => ({
+      messages: [{
+        role: "user" as const,
+        content: {
+          type: "text" as const,
+          text: `درگاه پرداخت پاسارگاد (Dorsa v28) را در این پروژه پیاده‌سازی کن${stack ? ` (پشته: ${stack})` : ""}.
+1. پشته پروژه را از فایل‌ها تشخیص بده${stack ? "" : " (composer.json، package.json، requirements، go.mod، wp-content)"} و generate_integration را با همان پشته صدا بزن.
+2. کد را با ساختار، مدل‌ها و سفارش‌های همین پروژه تطبیق بده؛ منطق verify سمت سرور، تطبیق مبلغ، reverse و job تعیین تکلیف را حذف یا ساده نکن.
+3. هر بدنه درخواست را با validate_request بررسی کن.
+4. با sandbox_start شبیه‌ساز را بالا بیاور، تنظیمات را به آن وصل کن و سناریوهای موفق، لغو، unknown، timeout در verify و تحویل ناموفق را اجرا کن.
+5. در پایان چک‌لیست Go-Live را با وضعیت هر مورد گزارش کن.`,
+        },
+      }],
+    }),
+  );
+  server.registerPrompt(
+    "debug_payment_error",
+    {
+      title: "عیب‌یابی خطای پرداخت",
+      description: "Find the cause of a gateway error and fix it in the code.",
+      argsSchema: {
+        code: z.string().optional().describe("resultCode or HTTP status, e.g. 13402"),
+        details: z.string().optional().describe("What happened: endpoint, request/response, logs"),
+      },
+    },
+    ({ code, details }) => ({
+      messages: [{
+        role: "user" as const,
+        content: {
+          type: "text" as const,
+          text: `در پرداخت با درگاه پاسارگاد خطا دارم${code ? ` (کد ${code})` : ""}.${details ? `\n\n${details}` : ""}
+diagnose_integration را با هر چه از request، response، کد HTTP، آدرس callback، هدرها و لاگ داریم صدا بزن (رمز، توکن و اطلاعات کارت را حذف کن). بعد کد مربوط را در پروژه پیدا کن، علت را توضیح بده و اصلاحش کن. اگر تراکنشی بلاتکلیف مانده، با next_action بگو چه باید کرد.`,
+        },
+      }],
+    }),
+  );
+  server.registerPrompt(
+    "go_live_review",
+    {
+      title: "بازبینی قبل از Go-Live",
+      description: "Review the project's gateway integration against the go-live checklist.",
+    },
+    () => ({
+      messages: [{
+        role: "user" as const,
+        content: {
+          type: "text" as const,
+          text: "پیاده‌سازی درگاه پاسارگاد در این پروژه را بازبینی کن. get_doc با id «pitfalls» را بخوان و هر مورد چک‌لیست Go-Live و ده اشتباه رایج را در کد بررسی کن. برای هر مورد: وضعیت (✅/❌/⚠️)، فایل و خط، و اصلاح پیشنهادی. به‌خصوص: تحویل خدمت بر اساس callback، نبود verify سمت سرور یا تطبیق مبلغ، invoice تکراری، amount به تومان یا رشته، urlId به‌جای url، Referrer-Policy، و نبود job تعیین تکلیف.",
+        },
+      }],
     }),
   );
 }

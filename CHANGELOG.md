@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.0 — 1405/08/30
+- ابزار جدید `generate_integration`: کد کامل پیاده‌سازی برای Node/Express (TypeScript)، Laravel، Django، Go و پلاگین WooCommerce — توکن کش‌شده، purchase، هدایت مرورگر با Referrer-Policy درست، verify سمت سرور با `checkVerify` و تطبیق مبلغ، تحویل idempotent، reverse در صورت شکست تحویل، job تعیین تکلیف با payment-inquiry
+- ابزار جدید `diagnose_integration`: عیب‌یابی از روی endpoint، request، response، کد HTTP، آدرس callback، هدرها و لاگ؛ با اقدام بعدی
+- MCP Resources: `pep-ipg://docs/{id}`، `pep-ipg://errors`، `pep-ipg://endpoints`
+- MCP Prompts: `integrate_gateway`، `debug_payment_error`، `go_live_review`
+- کد نمونه‌ها در CI بررسی می‌شوند (tsc، `php -l`، `py_compile`، `go vet`) و نسخه‌های Node و Go روی شبیه‌ساز تست end-to-end دارند (موفق، callback جعلی، شکست تحویل → reverse، callback نرسیده، timeout در verify)
+- اسکیل claude.ai همان کدها را در `references/integrations/` دارد
+- آماده ثبت در MCP Registry رسمی: `server.json` و `mcpName` (`io.github.pep-ipg/pep-ipg-mcp`)
+- Release: دکمه دستی در Actions برای بررسی Trusted Publishing (`check`) و انتشار یک تگ روی npm (`publish`)
+
 ## 1.2.6 — 1405/08/29
 - وابستگی‌ها: zod 4 (رفع هشدار امنیتی Dependabot)؛ حداقل `@modelcontextprotocol/sdk` به 1.32 رسید
 - سرور HTTP: بدون `PEP_MCP_AUTH_TOKEN` پیش‌فرض فقط روی `127.0.0.1` گوش می‌دهد؛ اگر `HOST` عمومی و بدون توکن باشد هشدار می‌دهد. ایمیج Docker مثل قبل روی `0.0.0.0` است

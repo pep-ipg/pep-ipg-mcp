@@ -28,3 +28,22 @@ jobs:
         run: |
           npm run build:skill
           git diff --exit-code -- skills/ || (echo "::error::Run 'npm run build:skill' and commit skills/pep-ipg/references" && exit 1)
+
+  integrations:
+    # The code generate_integration hands to merchants: lint every stack, run the Go version against the sandbox.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.22"
+          cache: false
+      - run: npm ci
+      - run: npm run build
+      - run: php --version && python3 --version && go version
+      - run: scripts/check-integrations.sh

@@ -21,11 +21,19 @@
 | `get_doc` | قرارداد کامل هر سرویس: مسیر، فیلدها، نمونه درخواست و پاسخ |
 | `get_error_code` | توضیح ۲۰۲ کد خطا و وضعیت، با راه رفع |
 | `get_auth_flow` | احراز هویت JWT و کلاینت توکن آماده (TypeScript / Go / PHP / Python) |
+| `generate_integration` | **کد کامل پیاده‌سازی** برای Node/Express، Laravel، Django، Go و پلاگین WooCommerce: purchase، verify سمت سرور با تطبیق مبلغ، reverse، job تعیین تکلیف |
+| `diagnose_integration` | **عیب‌یابی** از روی request، response، کد HTTP، آدرس callback، هدرها و لاگ؛ علت، راه‌حل و اقدام بعدی |
 | `validate_request` | بررسی بدنه درخواست قبل از ارسال: فیلدها، نوع داده، تسهیم، شبا، کد ملی، urlId |
 | `next_action` | تصمیم درست بعد از callback، استعلام یا verify: تحویل، verify، reverse یا refund |
 | `sandbox_*` | **شبیه‌ساز محلی درگاه** برای تست کامل بدون ترمینال واقعی (پایین‌تر) |
 
 همه ابزارهای مستندات فقط‌خواندنی‌اند و به درگاه واقعی وصل نمی‌شوند.
+
+**Resources:** هر مستند با `pep-ipg://docs/{id}`، جدول کامل خطاها با `pep-ipg://errors` و قرارداد ماشینی سرویس‌ها با `pep-ipg://endpoints`.
+
+**Prompts:** `integrate_gateway` (پیاده‌سازی کامل در پروژه و تست با شبیه‌ساز)، `debug_payment_error` (پیدا کردن علت خطا و اصلاح کد) و `go_live_review` (بازبینی با چک‌لیست Go-Live). در Claude Code با `/` در دسترس‌اند.
+
+کد `generate_integration` در CI بررسی می‌شود (tsc، `php -l`، `py_compile`، `go vet`) و نسخه‌های Node و Go در CI روی شبیه‌ساز اجرا و تست می‌شوند.
 
 ## پوشش مستندات
 
@@ -218,7 +226,8 @@ PEP_BASE_URL=http://127.0.0.1:8787   PEP_USERNAME=sandbox   PEP_PASSWORD=sandbox
 
 بعد از اتصال، به زبان طبیعی بپرسید:
 
-- «با درگاه پاسارگاد یک سرویس پرداخت در Laravel بنویس: getToken، purchase، callback و verify-payment.»
+- «درگاه پاسارگاد را به همین پروژه Laravel اضافه کن.» (از `generate_integration` استفاده می‌کند)
+- «این response را ببین، چرا verify خطا می‌دهد؟» (از `diagnose_integration` استفاده می‌کند)
 - «خطای 13402 می‌گیرم، مشکل چیست؟»
 - «callback نیامد و کاربر مرورگر را بست؛ تراکنش را چطور تعیین تکلیف کنم؟»
 - «خرید با تسهیم بین سه شبا با نسبت 50/30/20 را در Node.js پیاده کن.»

@@ -66,6 +66,7 @@ Ground every endpoint, field name, value and error code in `references/`. Do not
 | Referer errors | `references/referer.md` |
 | Common mistakes and go-live checklist | `references/pitfalls.md` |
 | Security | `references/security.md` |
+| **Complete integration code** (Node/Express, Laravel, Django, Go, WooCommerce) | `references/integrations/<stack>/` — start from these files instead of writing the flow from scratch; keep server-side verify, the amount check, reverse on delivery failure and the reconciliation job |
 | **Any error or status code** | `references/errors.md` (all 202 codes); find one with `grep -n "\| 13402 \|" references/errors.md` |
 
 Each endpoint file contains the path, the required, optional and conditional fields, a sample request and a sample response. When writing a client, copy field names exactly as they appear in these files.

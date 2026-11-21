@@ -12,7 +12,10 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const NODE_ARGS = ["--import", "tsx"];
 
-const DOC_TOOLS = ["search_docs", "get_doc", "get_error_code", "get_auth_flow", "validate_request", "next_action"];
+const DOC_TOOLS = [
+  "search_docs", "get_doc", "get_error_code", "get_auth_flow", "validate_request", "next_action",
+  "generate_integration", "diagnose_integration",
+];
 const SANDBOX_TOOLS = [
   "sandbox_start", "sandbox_status", "sandbox_pay", "sandbox_resolve", "sandbox_inject", "sandbox_configure", "sandbox_reset",
 ];
@@ -126,6 +129,42 @@ test("stdio: every tool works over a real MCP connection", async () => {
     assert.ok(r.isError);
     r = await call(client, "next_action", { callback_status: "success" });
     assert.match(r.text, /INQUIRY|VERIFY/);
+
+    // Integration code and diagnosis
+    r = await call(client, "generate_integration", { stack: "laravel" });
+    assert.ok(!r.isError);
+    assert.match(r.text, /PepGateway/);
+    assert.match(r.text, /verify-payment/);
+    r = await call(client, "generate_integration", { stack: "cobol" });
+    assert.ok(r.isError);
+    r = await call(client, "diagnose_integration", {
+      endpoint: "verify-payment",
+      request: { invoice: "1", urlId: "https://pay.example/x" },
+      response: { resultCode: 13009 },
+    });
+    assert.ok(!r.isError);
+    assert.match(r.text, /13009/);
+    assert.match(r.text, /ESCALATE/);
+
+    // Resources and prompts
+    const { resources } = await client.listResources();
+    const uris = resources.map((x) => x.uri);
+    for (const u of ["pep-ipg://errors", "pep-ipg://endpoints", "pep-ipg://docs/purchase", "pep-ipg://docs/verify-payment"])
+      assert.ok(uris.includes(u), `resource ${u} is listed`);
+    const { resourceTemplates } = await client.listResourceTemplates();
+    assert.ok(resourceTemplates.some((x) => x.uriTemplate === "pep-ipg://docs/{id}"));
+    const doc = await client.readResource({ uri: "pep-ipg://docs/purchase" });
+    assert.match(String((doc.contents[0] as { text?: string }).text), /\/api\/payment\/purchase/);
+    const errs = await client.readResource({ uri: "pep-ipg://errors" });
+    assert.match(String((errs.contents[0] as { text?: string }).text), /\| 13402 \|/);
+    const eps = await client.readResource({ uri: "pep-ipg://endpoints" });
+    assert.ok(JSON.parse(String((eps.contents[0] as { text?: string }).text)).endpoints.length > 10);
+
+    const { prompts } = await client.listPrompts();
+    assert.deepEqual(prompts.map((x) => x.name).sort(), ["debug_payment_error", "go_live_review", "integrate_gateway"]);
+    const pr = await client.getPrompt({ name: "integrate_gateway", arguments: { stack: "django" } });
+    assert.match(String((pr.messages[0].content as { text?: string }).text), /generate_integration/);
+    assert.match(String((pr.messages[0].content as { text?: string }).text), /django/);
 
     // Sandbox lifecycle through the tools
     r = await call(client, "sandbox_start", {});

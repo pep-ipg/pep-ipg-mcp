@@ -25,6 +25,12 @@ const CATEGORY = {
   infrastructure: "زیرساخت",
   general: "عمومی",
 };
+// Reviewed integration code per stack (the same files generate_integration returns).
+fs.cpSync(path.join(root, "data", "integrations"), path.join(out, "integrations"), {
+  recursive: true,
+  filter: (src) => !src.endsWith("index.json") && !src.includes("__pycache__"),
+});
+
 const errors = JSON.parse(fs.readFileSync(path.join(root, "data", "errors.json"), "utf-8"));
 const esc = (s) => String(s ?? "").replace(/\|/g, "\\|").replace(/\n/g, " ");
 let md = "# کدهای خطا و وضعیت درگاه پاسارگاد (Dorsa v28)\n\n";
@@ -35,4 +41,4 @@ for (const code of Object.keys(errors).sort((a, b) => Number(a) - Number(b))) {
   md += `| ${code} | ${esc(e.en)} | ${esc(e.fa)} | ${CATEGORY[e.category] ?? e.category} | ${e.retryable ? "بله" : "خیر"} | ${esc(e.hint)} |\n`;
 }
 fs.writeFileSync(path.join(out, "errors.md"), md);
-console.log(`skill references: ${fs.readdirSync(out).length} files`);
+console.log(`skill references: ${fs.readdirSync(out).length} entries`);

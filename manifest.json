@@ -2,7 +2,7 @@
   "manifest_version": "0.2",
   "name": "pep-ipg-mcp",
   "display_name": "PEP IPG MCP — درگاه پرداخت پاسارگاد",
-  "version": "1.2.6",
+  "version": "1.3.0",
   "description": "مستندات، قرارداد سرویس‌ها و کدهای خطای درگاه پرداخت اینترنتی پرداخت الکترونیک پاسارگاد (پروتکل Dorsa v28) برای پیاده‌سازی درگاه با کمک هوش مصنوعی.",
   "author": {
     "name": "Pasargad Electronic Payment Co.",
@@ -34,6 +34,50 @@
     {
       "name": "get_auth_flow",
       "description": "راهنمای احراز هویت JWT و کلاینت توکن"
+    },
+    {
+      "name": "generate_integration",
+      "description": "کد کامل پیاده‌سازی برای Node، Laravel، Django، Go و WooCommerce"
+    },
+    {
+      "name": "diagnose_integration",
+      "description": "عیب‌یابی خطا از روی request، response، callback و لاگ"
+    },
+    {
+      "name": "validate_request",
+      "description": "اعتبارسنجی بدنه درخواست قبل از ارسال"
+    },
+    {
+      "name": "next_action",
+      "description": "تصمیم‌گیری تعیین تکلیف تراکنش"
+    },
+    {
+      "name": "sandbox_start",
+      "description": "اجرای شبیه‌ساز محلی درگاه"
+    },
+    {
+      "name": "sandbox_pay",
+      "description": "شبیه‌سازی نتیجه پرداخت"
+    },
+    {
+      "name": "sandbox_status",
+      "description": "وضعیت تراکنش‌ها و درخواست‌های شبیه‌ساز"
+    },
+    {
+      "name": "sandbox_resolve",
+      "description": "تعیین نتیجه تراکنش نامشخص"
+    },
+    {
+      "name": "sandbox_inject",
+      "description": "تزریق خطا و timeout"
+    },
+    {
+      "name": "sandbox_configure",
+      "description": "تنظیم Referer، مهلت‌ها و ساعت مجازی"
+    },
+    {
+      "name": "sandbox_reset",
+      "description": "پاک کردن وضعیت شبیه‌ساز"
     }
   ],
   "keywords": [
@@ -58,5 +102,29 @@
     "type": "git",
     "url": "https://github.com/pep-ipg/pep-ipg-mcp"
   },
-  "homepage": "https://github.com/pep-ipg/pep-ipg-mcp"
+  "homepage": "https://github.com/pep-ipg/pep-ipg-mcp",
+  "prompts": [
+    {
+      "name": "integrate_gateway",
+      "description": "پیاده‌سازی کامل درگاه در پروژه و تست با شبیه‌ساز",
+      "arguments": [
+        "stack"
+      ],
+      "text": "Implement the Pasargad IPG in this project (stack: ${arguments.stack}) using generate_integration, validate_request and the sandbox."
+    },
+    {
+      "name": "debug_payment_error",
+      "description": "پیدا کردن علت خطای پرداخت و اصلاح کد",
+      "arguments": [
+        "code",
+        "details"
+      ],
+      "text": "Diagnose Pasargad IPG error ${arguments.code} with diagnose_integration and fix the code. Details: ${arguments.details}"
+    },
+    {
+      "name": "go_live_review",
+      "description": "بازبینی پیاده‌سازی با چک‌لیست Go-Live",
+      "text": "Review this project's Pasargad IPG integration against the go-live checklist (get_doc pitfalls)."
+    }
+  ]
 }

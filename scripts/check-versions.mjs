@@ -1,5 +1,5 @@
 // Fails if the version differs between package.json, package-lock.json, manifest.json,
-// the Claude Code plugin files, the pinned npm version the plugin installs, and src/mcp.ts.
+// the Claude Code plugin files, the pinned npm version the plugin installs, server.json and src/mcp.ts.
 // Usage: node scripts/check-versions.mjs [expected-version]
 import fs from "node:fs";
 
@@ -16,6 +16,8 @@ const versions = {
   ".claude-plugin/plugin.json": plugin.version,
   ".claude-plugin/plugin.json (npx pin)": pinned,
   ".claude-plugin/marketplace.json": json(".claude-plugin/marketplace.json").plugins?.[0]?.version,
+  "server.json": json("server.json").version,
+  "server.json (npm package)": json("server.json").packages?.[0]?.version,
   "src/mcp.ts (VERSION)": /export const VERSION = "([^"]+)"/.exec(read("src/mcp.ts"))?.[1],
 };
 
@@ -26,3 +28,9 @@ if (bad.length) {
   process.exit(1);
 }
 console.log(`All versions are ${expected}`);
+
+const mcpName = json("package.json").mcpName;
+if (mcpName !== json("server.json").name) {
+  console.error(`::error::package.json mcpName (${mcpName}) must equal server.json name (${json("server.json").name})`);
+  process.exit(1);
+}
