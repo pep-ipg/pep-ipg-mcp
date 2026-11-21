@@ -7,6 +7,20 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  # Actions → Release → Run workflow:
+  #   check   → asks npm whether this workflow is accepted as Trusted Publisher, publishes nothing
+  #   publish → publishes the given tag to npm (if that version is not there yet)
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "check = test Trusted Publishing only; publish = publish the tag to npm"
+        type: choice
+        options: [check, publish]
+        default: check
+      tag:
+        description: "Tag to publish (publish mode), e.g. v1.2.6"
+        required: false
+        default: ""
 
 permissions:
   contents: write   # create the GitHub Release
@@ -15,6 +29,7 @@ permissions:
 
 jobs:
   release:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -80,6 +95,7 @@ jobs:
           exit 1
 
   docker:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -105,3 +121,60 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+
+  npm:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Same exchange npm publish does: GitHub OIDC token -> npm publish token.
+      # Shows the claims npm compares with the Trusted Publisher settings, and npm's answer.
+      - name: Check npm Trusted Publishing
+        run: |
+          ID_TOKEN=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=npm:registry.npmjs.org" | jq -r .value)
+          echo "::add-mask::$ID_TOKEN"
+          echo "Claims GitHub sends to npm (must match npmjs.com → pep-ipg-mcp → Settings → Trusted Publisher):"
+          node -e '
+            const c = JSON.parse(Buffer.from(process.argv[1].split(".")[1], "base64url").toString());
+            console.log(JSON.stringify({
+              repository_owner: c.repository_owner, repository: c.repository,
+              workflow_ref: c.workflow_ref, environment: c.environment ?? "(none)", ref: c.ref,
+            }, null, 2));' "$ID_TOKEN"
+          CODE=$(curl -sS -o /tmp/exchange.json -w "%{http_code}" -X POST \
+            -H "Authorization: Bearer $ID_TOKEN" \
+            https://registry.npmjs.org/-/npm/v1/oidc/token/exchange/package/pep-ipg-mcp)
+          if [ "$CODE" = "201" ] || [ "$CODE" = "200" ]; then
+            echo "OK: npm accepts this workflow as Trusted Publisher for pep-ipg-mcp (HTTP $CODE)"
+          else
+            echo "::error::npm rejected the Trusted Publishing exchange (HTTP $CODE): $(jq -c 'del(.token)' /tmp/exchange.json 2>/dev/null || cat /tmp/exchange.json)"
+            exit 1
+          fi
+          rm -f /tmp/exchange.json
+
+      - if: inputs.mode == 'publish'
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.tag }}
+
+      - if: inputs.mode == 'publish'
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      - name: Publish the tag to npm
+        if: inputs.mode == 'publish'
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          test -n "$TAG" || { echo "::error::Set the tag input, e.g. v1.2.6"; exit 1; }
+          node scripts/check-versions.mjs "${TAG#v}"
+          npm install -g npm@latest
+          npm ci && npm run build
+          VER=$(node -p "require('./package.json').version")
+          if npm view "pep-ipg-mcp@$VER" version >/dev/null 2>&1; then
+            echo "pep-ipg-mcp@$VER is already on npm, nothing to do"
+          else
+            npm publish --provenance --access public --ignore-scripts --loglevel verbose
+          fi
